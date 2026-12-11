@@ -40,7 +40,6 @@ if (db2) {
     novos.DB2_USERNAME = c.authentication?.username;
     novos.DB2_PASSWORD = c.authentication?.password;
     novos.DB2_CRN = db2.instance_administration_api?.deployment_id;
-    novos.DB2_REST_URL = db2.instance_administration_api?.root;
     if (!db2.instance_administration_api?.deployment_id) {
         console.log("  ! db2.json sem 'instance_administration_api.deployment_id': preencha DB2_CRN à mão (CRN da instância).");
         delete novos.DB2_CRN;

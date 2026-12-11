@@ -142,6 +142,12 @@ Segue o roteiro do material da disciplina ([01-ibm-cloud.md](https://github.com/
 2. *Location*: **Dallas (us-south)** · *Plan*: **Lite** · nome `db2-banco-nuvens` → **Create**. A criação pode levar alguns minutos.
 3. Menu **Service credentials** → **New credential** → nome `banco` → **Add**.
 4. Abra a credencial, copie e cole em `credenciais\db2.json`. Salve.
+5. **Host da API REST do Db2** (o projeto usa a API REST, não o driver): na página do serviço clique em
+   **Go to UI / Abrir console** → menu **Administration** (ícone de chave inglesa) → **Connections** →
+   copie o **REST API host name** e coloque no `.env`:
+   ```
+   DB2_REST_URL=https://<REST API host name>/dbapi/v4
+   ```
 
 ### 5.4 Cloud Object Storage (imagens dos documentos)
 
@@ -319,7 +325,8 @@ e **não vão para o GitHub**. O modelo com todos os campos está em [`.env.exam
 | Variável | De onde vem |
 |---|---|
 | `CLOUDANT_URL`, `CLOUDANT_APIKEY`, `CLOUDANT_USERNAME`, `CLOUDANT_PASSWORD` | `credenciais/cloudant.json` (via `npm run credenciais`) |
-| `DB2_HOSTNAME`, `DB2_PORT`, `DB2_DATABASE`, `DB2_USERNAME`, `DB2_PASSWORD`, `DB2_CRN`, `DB2_REST_URL` | `credenciais/db2.json` (via `npm run credenciais`) |
+| `DB2_HOSTNAME`, `DB2_PORT`, `DB2_DATABASE`, `DB2_USERNAME`, `DB2_PASSWORD`, `DB2_CRN` | `credenciais/db2.json` (via `npm run credenciais`) |
+| `DB2_REST_URL` | console do Db2 → Administration → Connections (seção 5.3, passo 5) |
 | `COS_APIKEY`, `COS_INSTANCE_ID` | `credenciais/cos.json` (via `npm run credenciais`) |
 | `COS_BUCKET`, `COS_ENDPOINT` | seção 5.4 |
 | `MQ_REST_URL`, `MQ_QMGR`, `MQ_QUEUE`, `MQ_APP_USER`, `MQ_APP_APIKEY` | seção 5.5 |
