@@ -181,26 +181,27 @@ Segue o roteiro do material da disciplina ([01-ibm-cloud.md](https://github.com/
 
 ### 5.5 IBM MQ (fila)
 
-1. **Catalog** → busque **MQ** → clique em **MQ** (*IBM MQ as a Service / MQ on Cloud*).
-2. Escolha *Plan*: **Lite** e uma região com Lite disponível (de preferência Dallas) → nome `mq-banco-nuvens` → **Create**.
-3. Dentro do serviço, clique em **Create +** (ou *Create queue manager*):
-   - *Display name*: `QMBANCO` (anote — é o **MQ_QMGR**) · *Size*: **Lite** → **Create**.
-   - Espere o status ficar **Running** (pode levar alguns minutos).
-4. **Credencial de aplicação**: na página do serviço MQ, abra a aba **Application credentials** →
-   **Add +** → *Display name* `banco-app`, *Application username* `bancoapp` → **Add and generate API key**.
-   Copie o **MQ Username** e a **API key** que aparecem (a API key só é mostrada uma vez).
-5. **URL REST**: clique no queue manager `QMBANCO` → aba **Administration** (ou **Connection information**).
-   Procure a URL do **MQ Console / REST** e monte a URL no formato da aula:
-   `https://web-{qmgr-id}.qm.{region}.mq.appdomain.cloud/ibmmq/rest/v1`.
+1. **Catálogo** → busque **MQ** → clique em **MQ**. *Plano*: **Lite** (só existe na região **Frankfurt / eu-de**) → nome `mq-banco-nuvens` → **Criar**.
+2. Dentro do serviço, aba **Gerenciadores de filas** → **Criar +** → *Nome de exibição* `QMBANCO` · *Tamanho* **Lite** → **Criar**.
+   Espere o status ficar **Running** (5–15 minutos).
+3. Clique em `QMBANCO` → botão do **MQ Console**. A URL do console tem o formato
+   `https://web-qmbanco-xxxx.qm.eu-de.mq.appdomain.cloud/ibmmq/console/...`. A URL REST é a mesma, trocando
+   `/ibmmq/console/...` por `/ibmmq/rest/v1` (formato do material da aula).
+4. **Usuário para a API REST**: aba **Credenciais do usuário**. A IBM já cria um usuário administrador com o seu
+   nome (ex.: `henrique`) — é **ele** que a API REST aceita. (Usuários criados depois e as *Credenciais do
+   aplicativo* foram recusados pela API REST com `MQWB0105E`.)
+5. **Senha = chave de API da conta IBM Cloud**: https://cloud.ibm.com/iam/apikeys → **Criar** → nome
+   `banco-nuvens-mq` → **Fazer download** → salve como `credenciais\ibmcloud-apikey.json`.
+   ⚠️ Essa chave dá acesso à conta inteira: nunca publique. Apague-a depois da entrega.
 6. Preencha no `.env`:
    ```
-   MQ_REST_URL=<URL do passo 5>
+   MQ_REST_URL=https://web-qmbanco-xxxx.qm.eu-de.mq.appdomain.cloud/ibmmq/rest/v1
    MQ_QMGR=QMBANCO
    MQ_QUEUE=DEV.QUEUE.1
-   MQ_APP_USER=<MQ Username do passo 4>
-   MQ_APP_APIKEY=<API key do passo 4>
+   MQ_APP_USER=<usuário da aba Credenciais do usuário, ex.: henrique>
+   MQ_APP_APIKEY=<campo "apikey" de credenciais\ibmcloud-apikey.json>
    ```
-   A fila `DEV.QUEUE.1` já vem criada em todo queue manager e a credencial de aplicação já tem permissão nela.
+   A fila `DEV.QUEUE.1` já vem criada em todo queue manager.
 
 > **Atenção à cota do MQ Lite:** o plano gratuito tem limite mensal de mensagens (a IBM indica
 > cerca de 1.000/mês). Para o trabalho isso é mais que suficiente.
@@ -351,7 +352,7 @@ e **não vão para o GitHub**. O modelo com todos os campos está em [`.env.exam
 |---|---|
 | `A variável X não está preenchida no arquivo .env` | Preencha a variável indicada (seção 7). |
 | `npm` não roda no PowerShell ("execução de scripts foi desabilitada") | Use `npm.cmd` no lugar de `npm` (ex.: `npm.cmd start`). |
-| MQ: `HTTP 401/403` | Usuário/API key de aplicação errados (seção 5.5, passo 4). Gere uma nova API key. |
+| MQ: `HTTP 401` (`MQWB0105E`) | Use o usuário administrador da aba *Credenciais do usuário* (ex.: `henrique`) + chave de API da conta (seção 5.5). |
 | MQ: `HTTP 404` ao enviar | `MQ_QMGR` ou `MQ_QUEUE` com nome errado, ou queue manager ainda não está *Running*. |
 | Db2: `falha no login` | Confira `DB2_USERNAME`, `DB2_PASSWORD` e `DB2_CRN`; rode `npm run credenciais` de novo. |
 | COS: `The specified bucket does not exist` | `COS_BUCKET` errado ou `COS_ENDPOINT` de outra região. |
