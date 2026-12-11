@@ -1,0 +1,6 @@
+node_modules/
+.env
+credenciais/*
+!credenciais/LEIA-ME.md
+*.log
+watsonx/cloudant-openapi.json

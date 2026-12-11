@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Banco das Nuvens - Painel de avaliação</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #f4f8fb; }
+        .painel { max-width: 1200px; margin: 0 auto; padding: 32px 20px; }
+        h1 { font-size: 28px; margin-bottom: 4px; }
+        h2 { font-size: 20px; margin: 32px 0 12px; }
+        .sub { color: #486581; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; font-size: 14px; }
+        th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #d9e2ec; vertical-align: top; }
+        th { background: #102a43; color: #fff; font-weight: 600; }
+        .erro { background: #ffe3e3; color: #8a1c1c; padding: 10px; border-radius: 8px; margin: 8px 0; }
+        .vazio { color: #486581; font-style: italic; }
+        button { background: #1769aa; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+        img.mini { max-width: 120px; border-radius: 6px; border: 1px solid #d9e2ec; }
+    </style>
+</head>
+<body>
+<div class="painel">
+    <h1>☁ Banco das Nuvens — Painel de avaliação</h1>
+    <div class="sub">Clientes gravados no <b>Db2</b> pelo consumidor da fila MQ e arquivos armazenados no <b>Cloud Object Storage</b>.</div>
+    <button id="atualizar">Atualizar</button>
+    <div id="erros"></div>
+
+    <h2>Clientes cadastrados (Db2)</h2>
+    <div id="clientes" class="vazio">Carregando...</div>
+
+    <h2>Arquivos no COS</h2>
+    <div id="arquivos" class="vazio">Carregando...</div>
+</div>
+<script>
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    function tabela(linhas, colunas, render = {}) {
+        if (!linhas.length) return '<div class="vazio">(nenhum registro)</div>';
+        return "<table><tr>" + colunas.map((c) => `<th>${esc(c)}</th>`).join("") + "</tr>" +
+            linhas.map((l) => "<tr>" + colunas.map((c) => `<td>${render[c] ? render[c](l) : esc(l[c])}</td>`).join("") + "</tr>").join("") +
+            "</table>";
+    }
+
+    async function carregar() {
+        document.getElementById("clientes").innerHTML = "Carregando...";
+        document.getElementById("arquivos").innerHTML = "Carregando...";
+        const r = await fetch("/api/painel").then((x) => x.json());
+        document.getElementById("erros").innerHTML = r.erros.map((e) => `<div class="erro">${esc(e)}</div>`).join("");
+        document.getElementById("clientes").innerHTML = tabela(r.clientes,
+            ["ID", "PROTOCOLO", "NOME", "CPF", "TELEFONE", "ENDERECO", "TIPO_CONTA_ID", "DOCUMENTO_COS", "CRIADO_EM"]);
+        const link = (a) => `/api/arquivo?chave=${encodeURIComponent(a.arquivo)}`;
+        document.getElementById("arquivos").innerHTML = tabela(r.arquivos, ["arquivo", "tamanhoKB", "modificadoEm", "imagem"], {
+            imagem: (a) => `<a href="${link(a)}" target="_blank"><img class="mini" src="${link(a)}" alt=""></a>`,
+        });
+    }
+    document.getElementById("atualizar").onclick = carregar;
+    carregar();
+</script>
+</body>
+</html>

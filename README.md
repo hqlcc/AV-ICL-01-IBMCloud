@@ -1,0 +1,334 @@
+# AV-ICL-01 — Banco das Nuvens (IBM Cloud)
+
+**TI7A – Infraestrutura Cloud · ESPM**
+
+Jornada completa de **abertura de conta** em um banco fictício, o *Banco das Nuvens*, com um
+**chatbot (watsonx Assistant)** e os serviços da IBM Cloud: **Cloudant, IBM MQ, Db2 e Cloud Object Storage (COS)**.
+
+---
+
+## 1. Arquitetura
+
+```
+ ┌────────────┐      ┌──────────────────────┐      ┌───────────┐
+ │ Site Banco │◄────►│ Chatbot              │◄────►│ Cloudant  │  tipos de conta
+ │ (template) │      │ (watsonx Assistant)  │      └───────────┘  (lidos pela extensão do chatbot)
+ └────────────┘      └──────────┬───────────┘
+                                │ fim da conversa: dados + foto do documento
+                                ▼
+                     ┌──────────────────────┐      ┌───────────┐
+                     │ App Node.js (local)  │─────►│ COS       │  imagem do documento
+                     │ server.js            │      └───────────┘
+                     │                      │      ┌───────────┐
+                     │                      │─────►│ IBM MQ    │  dados do cliente (fila)
+                     └──────────────────────┘      └─────┬─────┘
+                     ┌──────────────────────┐            │
+                     │ consumidor.js        │◄───────────┘
+                     │ (processo Node.js)   │      ┌───────────┐
+                     │                      │─────►│ Db2       │  tabela CLIENTES
+                     └──────────────────────┘      └───────────┘
+                     ┌──────────────────────┐
+                     │ relatorio.js /       │──► lê o Db2 e lista os arquivos do COS
+                     │ painel.html          │    (programa da avaliação)
+                     └──────────────────────┘
+```
+
+**Como a jornada acontece**
+
+1. O cliente abre o site (`npm start` → http://localhost:3000) e clica em **Abra sua conta**. O chat do watsonx Assistant abre.
+2. O chatbot pergunta **nome completo, CPF, telefone e endereço**.
+3. O chatbot chama a **extensão do Cloudant** e mostra os **tipos de conta** (id, descrição, valor mensal) que estão gravados no Cloudant. O cliente digita o **id do tipo de conta**.
+4. No último passo, o chatbot mostra dentro do chat um campo para enviar a **foto do documento de identidade**.
+5. O site envia dados + imagem para o **app Node.js local** (`POST /api/abertura`), que:
+   - grava a imagem no **COS** (`documentos/<cpf>_<protocolo>.png`);
+   - coloca os dados do cliente na **fila MQ** (`DEV.QUEUE.1`).
+6. O **consumidor** (`npm run consumidor`, outro terminal) retira a mensagem da fila e grava o cliente no **Db2**.
+7. O **relatório** (`npm run relatorio`) ou o **painel** (http://localhost:3000/painel.html) exibem os clientes do Db2 e os arquivos do COS.
+
+## 2. Onde está cada requisito
+
+| Requisito do enunciado | Onde está |
+|---|---|
+| Frontend a partir do modelo `banco-nuvens` | [`public/index.html`](public/index.html), [`public/style.css`](public/style.css) (template original) + [`public/chat.js`](public/chat.js), [`public/chat.css`](public/chat.css) |
+| Chatbot que pergunta nome, CPF, telefone, endereço e id do tipo de conta | watsonx Assistant (seção 5.6) + resposta final [`watsonx/resposta-final.json`](watsonx/resposta-final.json) |
+| Tipos de conta (id, descrição, valor mensal) no Cloudant, lidos dinamicamente | [`lib/cloudant.js`](lib/cloudant.js) (cadastro + view) e extensão [`watsonx/cloudant-openapi.template.json`](watsonx/cloudant-openapi.template.json) |
+| App Node.js local | [`server.js`](server.js) |
+| Dados do cliente enviados para a fila MQ | [`lib/mq.js`](lib/mq.js) (`enviarMensagem`), chamado em `server.js` |
+| Imagem do documento enviada ao COS | [`lib/cos.js`](lib/cos.js) (`enviarArquivo`), chamado em `server.js` |
+| Processo Node.js que consome a fila e grava no Db2 | [`consumidor.js`](consumidor.js) + [`lib/db2.js`](lib/db2.js) |
+| Programa que exibe os clientes e lista os arquivos do COS | [`relatorio.js`](relatorio.js) (terminal) e [`public/painel.html`](public/painel.html) (navegador) |
+
+## 3. Estrutura do projeto
+
+```
+banco-nuvens/
+├── server.js              site + API local (COS e MQ)
+├── consumidor.js          fila MQ → Db2
+├── relatorio.js           programa da avaliação (Db2 + COS)
+├── lib/                   cloudant.js · cos.js · db2.js · mq.js · config.js
+├── public/                site (template) + chat.js + painel.html
+├── scripts/               setup.js · verificar.js · credenciais.js · teste-jornada.js · gerar-documento.js
+├── watsonx/               OpenAPI da extensão do Cloudant + JSON da resposta final do chatbot
+├── exemplos/              documento-ficticio.png (imagem de teste)
+├── credenciais/           (ignorada pelo git) JSONs de credenciais colados do console
+└── .env.example           modelo do arquivo .env (o .env real NÃO vai para o GitHub)
+```
+
+> **Por que REST e não drivers nativos?** O MQ é acessado pela *messaging REST API* e o Db2 pela
+> *API REST do Db2* (`/dbapi/v4`). Assim não é preciso instalar o cliente MQ nem o driver Db2
+> (`ibm_db`) no Windows — tudo funciona só com `npm install`.
+
+---
+
+## 4. Antes de começar (uma vez só)
+
+1. Instale o **Node.js 20 ou mais novo** (https://nodejs.org). Confira no **PowerShell**:
+   ```powershell
+   node --version
+   ```
+2. Abra o **PowerShell** na pasta do projeto e instale as dependências:
+   ```powershell
+   cd C:\Users\Henrique\Desktop\Estudos\Faculdade\banco-nuvens
+   ```
+   ```powershell
+   npm install
+   ```
+3. Crie o arquivo `.env` a partir do modelo:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+---
+
+## 5. Criando os serviços na IBM Cloud (passo a passo)
+
+> Todos os serviços abaixo têm **plano Lite (gratuito)**. Os planos Lite não geram cobrança, mas
+> são **apagados após 30 dias sem uso** — por isso crie tudo perto da data da apresentação.
+> Use **a mesma região para tudo: Dallas (us-south)**. Se algum serviço não oferecer Lite em
+> Dallas, escolha a região que aparecer com Lite e anote qual foi.
+
+### 5.1 Conta IBM Cloud
+
+1. Acesse https://cloud.ibm.com/registration e crie a conta (use o e-mail da ESPM, se tiver).
+2. A IBM pode pedir um **cartão de crédito só para verificação de identidade**. Usando apenas
+   planos **Lite** não há cobrança. Se a turma recebeu um **código de crédito acadêmico**, aplique-o em
+   **Manage → Billing and usage → Promotions**.
+3. Entre em https://cloud.ibm.com. No canto superior direito, confira se a conta certa está selecionada.
+
+> Em todos os serviços abaixo o caminho começa igual: menu **Catalog** (topo da página) → busque o
+> nome do serviço → clique no card → escolha **Location = Dallas (us-south)** → **Plan = Lite** →
+> dê um nome → marque a caixa dos termos → **Create**.
+
+### 5.2 Cloudant (tipos de conta)
+
+1. **Catalog** → busque **Cloudant** → clique em **Cloudant**.
+2. *Location*: **Dallas (us-south)** · *Plan*: **Lite** · *Instance name*: `cloudant-banco-nuvens`.
+3. **Authentication method**: escolha **IAM and legacy credentials** (importante: a extensão do chatbot usa usuário e senha).
+4. Marque os termos e clique em **Create**. Espere o status ficar **Active** (1–2 minutos).
+5. No menu à esquerda do serviço, clique em **Service credentials** → **New credential** → nome `banco` → *Role* **Manager** → **Add**.
+6. Clique na setinha da credencial para abrir, depois no **ícone de copiar** (dois quadradinhos).
+7. No VS Code (ou Bloco de Notas), crie o arquivo `credenciais\cloudant.json` dentro do projeto e **cole** o conteúdo. Salve.
+
+### 5.3 Db2 (clientes)
+
+1. **Catalog** → busque **Db2** → clique em **Db2** (o serviço chamado *Db2* / *Db2 SaaS*, não "Db2 Warehouse").
+2. *Location*: **Dallas (us-south)** · *Plan*: **Lite** · nome `db2-banco-nuvens` → **Create**. A criação pode levar alguns minutos.
+3. Menu **Service credentials** → **New credential** → nome `banco` → **Add**.
+4. Abra a credencial, copie e cole em `credenciais\db2.json`. Salve.
+
+### 5.4 Cloud Object Storage (imagens dos documentos)
+
+1. **Catalog** → busque **Object Storage** → **Cloud Object Storage**.
+2. Escolha **IBM Cloud** (não "Satellite"), *Plan*: **Lite** (se só aparecer **Standard**, ele também tem cota gratuita mensal), nome `cos-banco-nuvens` → **Create**.
+3. Na tela do serviço, clique em **Create bucket** → **Create a custom bucket** (ou *Customize your bucket*).
+   - *Unique bucket name*: algo único, ex.: `banco-nuvens-documentos-<suas-iniciais>-2026` (só letras minúsculas, números e hífen).
+   - *Resiliency*: **Regional** · *Location*: **us-south** · *Storage class*: **Smart Tier** ou **Standard**.
+   - Clique em **Create bucket**.
+4. No `.env`, preencha:
+   ```
+   COS_BUCKET=<nome-do-bucket>
+   COS_ENDPOINT=s3.us-south.cloud-object-storage.appdomain.cloud
+   ```
+   (Se o bucket for de outra região, veja o endpoint em **Buckets → seu bucket → Configuration → Endpoints → Public**.)
+5. Menu **Service credentials** → **New credential** → nome `banco` → *Role* **Writer** → **Add**.
+6. Abra a credencial, copie e cole em `credenciais\cos.json`. Salve.
+
+### 5.5 IBM MQ (fila)
+
+1. **Catalog** → busque **MQ** → clique em **MQ** (*IBM MQ as a Service / MQ on Cloud*).
+2. Escolha *Plan*: **Lite** e uma região com Lite disponível (de preferência Dallas) → nome `mq-banco-nuvens` → **Create**.
+3. Dentro do serviço, clique em **Create +** (ou *Create queue manager*):
+   - *Display name*: `QMBANCO` (anote — é o **MQ_QMGR**) · *Size*: **Lite** → **Create**.
+   - Espere o status ficar **Running** (pode levar alguns minutos).
+4. **Credencial de aplicação**: na página do serviço MQ, abra a aba **Application credentials** →
+   **Add +** → *Display name* `banco-app`, *Application username* `bancoapp` → **Add and generate API key**.
+   Copie o **MQ Username** e a **API key** que aparecem (a API key só é mostrada uma vez).
+5. **URL REST**: clique no queue manager `QMBANCO` → aba **Administration** (ou **Connection information**).
+   Procure **"MQ Messaging REST API"** / **"Messaging REST URL"** e copie a URL (algo como
+   `https://web-qmbanco-xxxx.qm.us-south.mq.appdomain.cloud`).
+6. Preencha no `.env`:
+   ```
+   MQ_REST_URL=<URL do passo 5>
+   MQ_QMGR=QMBANCO
+   MQ_QUEUE=DEV.QUEUE.1
+   MQ_APP_USER=<MQ Username do passo 4>
+   MQ_APP_APIKEY=<API key do passo 4>
+   ```
+   A fila `DEV.QUEUE.1` já vem criada em todo queue manager e a credencial de aplicação já tem permissão nela.
+
+> **Atenção à cota do MQ Lite:** o plano gratuito tem limite mensal de mensagens (a IBM indica
+> cerca de 1.000/mês). Para o trabalho isso é mais que suficiente.
+
+### 5.6 Gerar o `.env` e preparar os serviços
+
+1. No **PowerShell**, dentro da pasta do projeto:
+   ```powershell
+   npm run credenciais
+   ```
+   Isso lê `credenciais\cloudant.json`, `db2.json` e `cos.json` e preenche o `.env` sozinho.
+2. Crie a base de tipos de conta no Cloudant, a tabela no Db2 e teste o bucket:
+   ```powershell
+   npm run setup
+   ```
+   Deve aparecer **OK** em Cloudant, Db2 e COS. O setup também gera o arquivo
+   `watsonx\cloudant-openapi.json` (já com o endereço do **seu** Cloudant), usado no próximo passo.
+3. Confira todas as conexões:
+   ```powershell
+   npm run verificar
+   ```
+
+### 5.7 watsonx Assistant (chatbot)
+
+**a) Criar o serviço e o assistente**
+
+1. **Catalog** → busque **watsonx Assistant** → *Location* **Dallas** · *Plan* **Lite** → **Create**.
+2. Clique em **Launch watsonx Assistant**.
+3. Crie um assistente: *Assistant name* `Banco das Nuvens`, idioma **Portuguese (Brazilian)** → siga as telas de personalização (pode pular) → **Create**.
+
+**b) Criar as variáveis de sessão**
+
+1. Menu esquerdo **Actions** → aba **Variables** → **Created by you** → **New variable**.
+2. Crie 5 variáveis do tipo **Free text** com estes nomes exatos: `nome`, `cpf`, `telefone`, `endereco`, `tipo_conta_id`.
+
+**c) Criar a extensão do Cloudant (leitura dinâmica dos tipos de conta)**
+
+1. Menu esquerdo **Integrations** → role até **Extensions** → **Build custom extension** → **Next**.
+2. *Extension name*: `Cloudant - tipos de conta` → **Next**.
+3. Arraste o arquivo **`watsonx\cloudant-openapi.json`** (gerado pelo `npm run setup`) → **Next** → **Finish**.
+4. No card da extensão, clique em **Add** → **Add** → **Next**.
+5. *Authentication type*: **Basic auth**. *Username* e *Password*: os campos `username` e `password`
+   do arquivo `credenciais\cloudant.json` (também copiados para `CLOUDANT_USERNAME` e `CLOUDANT_PASSWORD` no `.env`).
+6. **Next** → **Finish**.
+
+**d) Criar a ação "Abrir conta"**
+
+1. Menu **Actions** → **New action** → **Start from scratch**.
+2. Em *"What does your customer say to start this interaction?"* escreva `Quero abrir uma conta` → **Save**.
+   Depois, em **Customer starts with**, adicione mais exemplos: `abrir conta`, `criar uma conta`, `quero ser cliente`, `abertura de conta`.
+3. **Passo 1** — *Assistant says*: `Que ótimo! Vou te ajudar a abrir sua conta no Banco das Nuvens. Qual é o seu nome completo?`
+   → *Define customer response* → **Free text**.
+   → Em **And then**, deixe *Continue to next step*. Clique em **Set variable values** → **Set new value** → `nome` **To** → *Passo 1* (a resposta do cliente).
+4. **Passo 2** (**New step**) — `Qual é o seu CPF?` → **Free text** → *Set variable values*: `cpf` = resposta do passo 2.
+5. **Passo 3** — `Qual é o seu telefone com DDD?` → **Free text** → `telefone` = resposta do passo 3.
+6. **Passo 4** — `Qual é o seu endereço completo?` → **Free text** → `endereco` = resposta do passo 4.
+7. **Passo 5** — sem mensagem. Em **And then** escolha **Use an extension** → *Extension*: `Cloudant - tipos de conta`
+   → *Operation*: **Listar tipos de conta** → **Apply**.
+8. **Passo 6** — *Assistant says*: escreva `Temos estes tipos de conta:` e, logo depois, insira a lista:
+   clique no ícone **$** (inserir variável) → **Expression** e cole:
+   ```
+   ${step_XXX_result_1.body.rows}.joinToArray("%e.value.rotulo%").join(" | ")
+   ```
+   Troque `step_XXX` pelo id do Passo 5: ao digitar `${` o editor mostra a lista de variáveis — escolha
+   *Passo 5 → body → rows* que ele completa o nome certo, e então acrescente o resto da expressão.
+   Em uma nova linha escreva `Digite o id do tipo de conta desejado.`
+   → *Define customer response* → **Number** → *Set variable values*: `tipo_conta_id` = resposta do passo 6.
+9. **Passo 7** — clique nos três pontinhos do editor de mensagem (**⋮**) → **JSON editor** (ícone `</>`) e
+   substitua todo o conteúdo pelo de [`watsonx/resposta-final.json`](watsonx/resposta-final.json).
+   Em **And then** escolha **End the action**.
+10. Clique em **Save** e teste no **Preview** (canto inferior direito): escreva `quero abrir uma conta` e
+    confira se a lista de tipos de conta vem do Cloudant. (No Preview o campo de envio do documento não
+    aparece — ele só aparece no site, que é quem trata a resposta `user_defined`.)
+
+**e) Publicar e ligar ao site**
+
+1. Menu esquerdo **Environments** (ou **Publish**) → **Publish** → **Publish** (cria a versão 1) e
+   associe-a ao ambiente **Live** (aba *Live* → *Edit* → selecione a versão → *Save*). Para o Lite, também
+   pode usar o ambiente **Draft**.
+2. Menu **Integrations** → card **Web chat** → **Open** → escolha o ambiente (Draft ou Live) → **Confirm**.
+3. Aba **Embed**: você verá um trecho de código com três valores. Copie para o `.env`:
+   ```
+   WA_INTEGRATION_ID=<integrationID>
+   WA_REGION=<region>          (ex.: us-south)
+   WA_SERVICE_INSTANCE_ID=<serviceInstanceID>
+   ```
+4. Ainda no Web chat, aba **Security**: deixe a segurança **desligada** (padrão) para a demonstração local.
+
+---
+
+## 6. Rodando a jornada (apresentação em sala)
+
+Abra **três janelas do PowerShell**, todas na pasta do projeto (`cd C:\Users\Henrique\Desktop\Estudos\Faculdade\banco-nuvens`).
+
+**PowerShell 1 — site + app local**
+```powershell
+npm start
+```
+
+**PowerShell 2 — consumidor da fila (MQ → Db2)**
+```powershell
+npm run consumidor
+```
+
+**Navegador** — abra http://localhost:3000, clique em **Abra sua conta** e converse com o chatbot.
+No final, escolha a imagem `exemplos\documento-ficticio.png` (ou uma foto qualquer) e clique em
+**Enviar documento e abrir conta**. Vai aparecer o **protocolo**.
+
+Observe:
+- no PowerShell 1: `[COS] imagem enviada...` e `[MQ ] mensagem colocada na fila...`;
+- no PowerShell 2: `[DB2] cliente gravado: ...`.
+
+**PowerShell 3 — programa da avaliação (clientes do Db2 + arquivos do COS)**
+```powershell
+npm run relatorio
+```
+Ou, no navegador, o painel com miniaturas das imagens: http://localhost:3000/painel.html
+
+### Teste rápido sem o chatbot
+
+Com o servidor rodando (PowerShell 1), simula o final da conversa enviando um cliente fictício + imagem:
+```powershell
+npm run teste:jornada
+```
+Se o chatbot ainda não estiver configurado (`WA_INTEGRATION_ID` vazio), o botão **Abra sua conta**
+do site abre um **formulário de teste** que faz o mesmo envio.
+
+---
+
+## 7. Arquivo `.env`
+
+Todas as credenciais ficam **somente** no `.env` e na pasta `credenciais/`, que estão no `.gitignore`
+e **não vão para o GitHub**. O modelo com todos os campos está em [`.env.example`](.env.example).
+
+| Variável | De onde vem |
+|---|---|
+| `CLOUDANT_URL`, `CLOUDANT_APIKEY`, `CLOUDANT_USERNAME`, `CLOUDANT_PASSWORD` | `credenciais/cloudant.json` (via `npm run credenciais`) |
+| `DB2_HOSTNAME`, `DB2_PORT`, `DB2_DATABASE`, `DB2_USERNAME`, `DB2_PASSWORD`, `DB2_CRN`, `DB2_REST_URL` | `credenciais/db2.json` (via `npm run credenciais`) |
+| `COS_APIKEY`, `COS_INSTANCE_ID` | `credenciais/cos.json` (via `npm run credenciais`) |
+| `COS_BUCKET`, `COS_ENDPOINT` | seção 5.4 |
+| `MQ_REST_URL`, `MQ_QMGR`, `MQ_QUEUE`, `MQ_APP_USER`, `MQ_APP_APIKEY` | seção 5.5 |
+| `WA_INTEGRATION_ID`, `WA_REGION`, `WA_SERVICE_INSTANCE_ID` | seção 5.7 e) |
+
+## 8. Problemas comuns
+
+| Sintoma | O que fazer |
+|---|---|
+| `A variável X não está preenchida no arquivo .env` | Preencha a variável indicada (seção 7). |
+| `npm` não roda no PowerShell ("execução de scripts foi desabilitada") | Use `npm.cmd` no lugar de `npm` (ex.: `npm.cmd start`). |
+| MQ: `HTTP 401/403` | Usuário/API key de aplicação errados (seção 5.5, passo 4). Gere uma nova API key. |
+| MQ: `HTTP 404` ao enviar | `MQ_QMGR` ou `MQ_QUEUE` com nome errado, ou queue manager ainda não está *Running*. |
+| Db2: `falha no login` | Confira `DB2_USERNAME`, `DB2_PASSWORD` e `DB2_CRN`; rode `npm run credenciais` de novo. |
+| COS: `The specified bucket does not exist` | `COS_BUCKET` errado ou `COS_ENDPOINT` de outra região. |
+| O chat não aparece no site | Confira os 3 valores `WA_*` no `.env` e reinicie o `npm start`. |
+| O chat não mostra os tipos de conta | Extensão com usuário/senha errados, ou Cloudant criado só com "IAM" (recrie a credencial com *IAM and legacy credentials*). |
+| O cartão de envio do documento não aparece | O passo 7 da ação precisa estar com o JSON de `watsonx/resposta-final.json`. Teste no site, não no Preview. |
+| Serviço sumiu da conta | Planos Lite são apagados após 30 dias sem uso: crie de novo e rode `npm run credenciais` e `npm run setup`. |
