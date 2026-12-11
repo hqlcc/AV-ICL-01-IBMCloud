@@ -52,8 +52,9 @@ async function passo(nome, fn) {
     if (quer("cos")) {
         const cos = require("../lib/cos");
         ok &= await passo("COS: bucket", async () => {
+            const criou = await cos.criarBucketSeNaoExistir();
             const arquivos = await cos.listarArquivos();
-            return `bucket acessível (${arquivos.length} arquivo(s))`;
+            return `${criou ? "bucket criado e " : ""}bucket acessível (${arquivos.length} arquivo(s))`;
         });
     }
     console.log(ok ? "\nSetup concluído." : "\nAlgum passo falhou: confira o .env e o README.");

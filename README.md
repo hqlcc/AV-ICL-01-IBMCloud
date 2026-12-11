@@ -151,20 +151,33 @@ Segue o roteiro do material da disciplina ([01-ibm-cloud.md](https://github.com/
 
 ### 5.4 Cloud Object Storage (imagens dos documentos)
 
-1. **Catalog** → busque **Object Storage** → **Cloud Object Storage**.
-2. Escolha **IBM Cloud** (não "Satellite"), *Plan*: **Lite** (se só aparecer **Standard**, ele também tem cota gratuita mensal), nome `cos-banco-nuvens` → **Create**.
-3. Na tela do serviço, clique em **Create bucket** → **Create a custom bucket** (ou *Customize your bucket*).
-   - *Unique bucket name*: algo único, ex.: `banco-nuvens-documentos-<suas-iniciais>-2026` (só letras minúsculas, números e hífen).
-   - *Resiliency*: **Regional** · *Location*: **us-south** · *Storage class*: **Smart Tier** ou **Standard**.
-   - Clique em **Create bucket**.
-4. No `.env`, preencha:
+> Em contas acadêmicas o site só oferece os planos pagos do COS (Standard/One-Rate) e recusa com
+> *"This plan requires a paid account"*. O plano **Lite** existe, mas só é criado pela **IBM Cloud CLI**,
+> como no material da aula.
+
+1. **Instale a IBM Cloud CLI**: baixe o zip do material da aula
+   ([Windows](https://download.clis.cloud.ibm.com/ibm-cloud-cli-dn/2.47.0/binaries/IBM_Cloud_CLI_2.47.0_windows_amd64.zip))
+   e extraia em `C:\Users\<você>\ibmcloud-cli`. O programa fica em `...\ibmcloud-cli\IBM_Cloud_CLI\ibmcloud.exe`.
+2. **Login** (PowerShell; abre o navegador e pede um código de uso único):
+   ```powershell
+   & "$env:USERPROFILE\ibmcloud-cli\IBM_Cloud_CLI\ibmcloud.exe" login --sso -r us-south -g Default
    ```
-   COS_BUCKET=<nome-do-bucket>
+3. **Crie o COS Lite** (quando perguntar a implementação, digite `2` = `lite-global-deployment-iam`):
+   ```powershell
+   & "$env:USERPROFILE\ibmcloud-cli\IBM_Cloud_CLI\ibmcloud.exe" resource service-instance-create cos-banco-nuvens cloud-object-storage lite global
+   ```
+4. **Crie a credencial** (função *Writer*) e copie o bloco `"credentials"` da saída para `credenciais\cos.json`:
+   ```powershell
+   & "$env:USERPROFILE\ibmcloud-cli\IBM_Cloud_CLI\ibmcloud.exe" resource service-key-create banco Writer --instance-name cos-banco-nuvens --output json
+   ```
+   (Também dá para criar a credencial pelo site: serviço COS → **Service credentials** → **New credential** → *Writer*.)
+5. Escolha um nome único para o bucket e preencha no `.env`:
+   ```
+   COS_BUCKET=banco-nuvens-docs-<suas-iniciais>-2026
    COS_ENDPOINT=s3.us-south.cloud-object-storage.appdomain.cloud
    ```
-   (Se o bucket for de outra região, veja o endpoint em **Buckets → seu bucket → Configuration → Endpoints → Public**.)
-5. Menu **Service credentials** → **New credential** → nome `banco` → *Role* **Writer** → **Add**.
-6. Abra a credencial, copie e cole em `credenciais\cos.json`. Salve.
+6. Rode `npm run credenciais` e depois `npm run setup cos`: se o bucket ainda não existir, o setup **cria o
+   bucket** (us-south, classe Standard) e testa o acesso.
 
 ### 5.5 IBM MQ (fila)
 
