@@ -13,7 +13,7 @@ function lerJson(nome) {
     const arq = path.join(pastaCred, nome);
     if (!fs.existsSync(arq)) return null;
     try {
-        return JSON.parse(fs.readFileSync(arq, "utf8"));
+        return JSON.parse(fs.readFileSync(arq, "utf8").replace(/^﻿/, ""));
     } catch (e) {
         console.error(`  ✗ ${nome}: não é um JSON válido (${e.message}). Copie de novo pelo botão de copiar.`);
         return null;
