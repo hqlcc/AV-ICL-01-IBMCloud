@@ -1,23 +1,11 @@
 // Prepara os serviços (pode rodar quantas vezes quiser):
-//   - Cloudant: cria a base "tipos_conta", os 3 tipos de conta e a view usada pelo chatbot
+//   - Cloudant: cria a base "tipos_conta", os 3 tipos de conta e a view lida pelo chatbot
 //   - Db2: cria a tabela CLIENTES
 //   - COS: confere se o bucket existe e aceita gravação
 //   npm run setup            (tudo)
-//   npm run setup cloudant   (só um serviço: cloudant | db2 | cos)
+//   npm run setup cloudant   (só um serviço: cloudant | db2 | cos | chatbot)
 const servicos = process.argv.slice(2);
 const quer = (s) => !servicos.length || servicos.includes(s);
-
-// Gera o OpenAPI da extensão do watsonx Assistant com o host do SEU Cloudant.
-function gerarOpenApi(db) {
-    const fs = require("fs");
-    const path = require("path");
-    const host = new URL(require("../lib/config").obrigatoria("CLOUDANT_URL")).host;
-    const pasta = path.join(__dirname, "..", "watsonx");
-    const modelo = fs.readFileSync(path.join(pasta, "cloudant-openapi.template.json"), "utf8");
-    const destino = path.join(pasta, "cloudant-openapi.json");
-    fs.writeFileSync(destino, modelo.replace(/__CLOUDANT_HOST__/g, host).replace(/__CLOUDANT_DB__/g, db));
-    return destino;
-}
 
 async function passo(nome, fn) {
     process.stdout.write(`${nome}... `);
@@ -38,9 +26,7 @@ async function passo(nome, fn) {
         ok &= await passo("Cloudant: base, tipos de conta e view", async () => {
             const db = await cloudant.configurar();
             const tipos = await cloudant.listarTipos();
-            const arq = gerarOpenApi(db);
-            return `base "${db}" com ${tipos.length} tipos: ${tipos.map((t) => t.rotulo).join(" | ")}
-   Arquivo para a extensão do chatbot: ${arq}`;
+            return `base "${db}" com ${tipos.length} tipos: ${tipos.map((t) => t.rotulo).join(" | ")}`;
         });
     }
     if (quer("db2")) {
@@ -55,6 +41,14 @@ async function passo(nome, fn) {
             const criou = await cos.criarBucketSeNaoExistir();
             const arquivos = await cos.listarArquivos();
             return `${criou ? "bucket criado e " : ""}bucket acessível (${arquivos.length} arquivo(s))`;
+        });
+    }
+    if (quer("chatbot")) {
+        const chatbot = require("../lib/chatbot");
+        ok &= await passo("watsonx Orchestrate: agente do chatbot", async () => {
+            const id = await chatbot.configurar();
+            const r = await chatbot.conversar("Olá");
+            return `agente ${id} pronto. Resposta de teste: "${r.texto.slice(0, 80)}"`;
         });
     }
     console.log(ok ? "\nSetup concluído." : "\nAlgum passo falhou: confira o .env e o README.");

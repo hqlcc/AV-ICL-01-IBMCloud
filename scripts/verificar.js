@@ -36,8 +36,9 @@ async function testar(nome, fn) {
         if (r.status === 401 || r.status === 403) throw new Error(`login recusado (HTTP ${r.status}) - confira MQ_APP_USER/MQ_APP_APIKEY`);
         return `queue manager respondeu (HTTP ${r.status}); fila usada: ${opcional("MQ_QUEUE", "DEV.QUEUE.1")}`;
     });
-    await testar("watsonx (web chat)", async () => {
-        if (!process.env.WA_INTEGRATION_ID) throw new Error("WA_INTEGRATION_ID vazio no .env");
-        return `região ${process.env.WA_REGION}`;
+    await testar("watsonx (chatbot)", async () => {
+        const a = await require("../lib/chatbot").buscarAgente();
+        if (!a) throw new Error("agente não encontrado: rode  npm run setup chatbot");
+        return `agente "${a.display_name}" encontrado`;
     });
 })();

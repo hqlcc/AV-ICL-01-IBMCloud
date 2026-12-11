@@ -1,6 +1,6 @@
 // Site do Banco das Nuvens + "App Node.js (local)" da arquitetura.
 //
-// O chatbot (watsonx Assistant, embutido no site) coleta os dados do cliente e, no
+// O chatbot (agente do watsonx Orchestrate, via POST /api/chat) coleta os dados do cliente e, no
 // final da conversa, pede a imagem do documento. O site envia tudo para cá:
 //   POST /api/abertura  →  imagem vai para o COS  →  dados vão para a fila MQ
 // Quem grava no Db2 é o processo separado "consumidor.js".
@@ -11,6 +11,7 @@ const crypto = require("crypto");
 const { opcional } = require("./lib/config");
 const cos = require("./lib/cos");
 const mq = require("./lib/mq");
+const chatbot = require("./lib/chatbot");
 
 const app = express();
 const PORT = Number(opcional("PORT", "3000"));
@@ -19,14 +20,17 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
-// Configuração do web chat (valores da aba "Embed" do watsonx Assistant).
-app.get("/config.js", (req, res) => {
-    const cfg = {
-        integrationID: opcional("WA_INTEGRATION_ID", ""),
-        region: opcional("WA_REGION", ""),
-        serviceInstanceID: opcional("WA_SERVICE_INSTANCE_ID", ""),
-    };
-    res.type("application/javascript").send(`window.BANCO_CONFIG = ${JSON.stringify(cfg)};`);
+// Chat do site: repassa cada mensagem ao agente do watsonx Orchestrate.
+// Quando o agente termina a coleta, a resposta traz "dados" e o site pede o documento.
+app.post("/api/chat", async (req, res) => {
+    const mensagem = String(req.body?.mensagem ?? "").trim();
+    if (!mensagem) return res.status(400).json({ erro: "mensagem vazia" });
+    try {
+        res.json(await chatbot.conversar(mensagem, req.body.threadId || undefined));
+    } catch (e) {
+        console.error("[CHAT]", e.message);
+        res.status(502).json({ erro: "O assistente não respondeu: " + e.message });
+    }
 });
 
 const soDigitos = (s) => String(s ?? "").replace(/\D/g, "");

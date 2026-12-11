@@ -68,4 +68,4 @@ for (const [chave, valor] of Object.entries(novos)) {
     conteudo = re.test(conteudo) ? conteudo.replace(re, linha) : `${conteudo.trimEnd()}\n${linha}\n`;
 }
 fs.writeFileSync(arqEnv, conteudo);
-console.log("\nArquivo .env atualizado. Confira os campos que ainda faltam (MQ_*, COS_BUCKET, COS_ENDPOINT, WA_*).");
+console.log("\nArquivo .env atualizado. Confira os campos que ainda faltam (MQ_*, COS_BUCKET, COS_ENDPOINT, WXO_*).");

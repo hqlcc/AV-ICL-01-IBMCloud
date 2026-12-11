@@ -3,7 +3,7 @@
 **TI7A – Infraestrutura Cloud · ESPM**
 
 Jornada completa de **abertura de conta** em um banco fictício, o *Banco das Nuvens*, com um
-**chatbot (watsonx Assistant)** e os serviços da IBM Cloud: **Cloudant, IBM MQ, Db2 e Cloud Object Storage (COS)**.
+**chatbot (watsonx Orchestrate, o antigo watsonx Assistant)** e os serviços da IBM Cloud: **Cloudant, IBM MQ, Db2 e Cloud Object Storage (COS)**.
 
 ---
 
@@ -12,7 +12,7 @@ Jornada completa de **abertura de conta** em um banco fictício, o *Banco das Nu
 ```
  ┌────────────┐      ┌──────────────────────┐      ┌───────────┐
  │ Site Banco │◄────►│ Chatbot              │◄────►│ Cloudant  │  tipos de conta
- │ (template) │      │ (watsonx Assistant)  │      └───────────┘  (lidos pela extensão do chatbot)
+ │ (template) │      │ (watsonx Orchestrate)│      └───────────┘  (lidos pela ferramenta do chatbot)
  └────────────┘      └──────────┬───────────┘
                                 │ fim da conversa: dados + foto do documento
                                 ▼
@@ -35,9 +35,9 @@ Jornada completa de **abertura de conta** em um banco fictício, o *Banco das Nu
 
 **Como a jornada acontece**
 
-1. O cliente abre o site (`npm start` → http://localhost:3000) e clica em **Abra sua conta**. O chat do watsonx Assistant abre.
+1. O cliente abre o site (`npm start` → http://localhost:3000) e clica em **Abra sua conta**. O chat abre; cada mensagem passa pelo app local (`POST /api/chat`) e vai para o agente do watsonx Orchestrate.
 2. O chatbot pergunta **nome completo, CPF, telefone e endereço**.
-3. O chatbot chama a **extensão do Cloudant** e mostra os **tipos de conta** (id, descrição, valor mensal) que estão gravados no Cloudant. O cliente digita o **id do tipo de conta**.
+3. O chatbot chama a **ferramenta `listar_tipos_conta`** (conexão com o Cloudant) e mostra os **tipos de conta** (id, descrição, valor mensal) que estão gravados no Cloudant. O cliente digita o **id do tipo de conta**.
 4. No último passo, o chatbot mostra dentro do chat um campo para enviar a **foto do documento de identidade**.
 5. O site envia dados + imagem para o **app Node.js local** (`POST /api/abertura`), que:
    - grava a imagem no **COS** (`documentos/<cpf>_<protocolo>.png`);
@@ -50,9 +50,9 @@ Jornada completa de **abertura de conta** em um banco fictício, o *Banco das Nu
 | Requisito do enunciado | Onde está |
 |---|---|
 | Frontend a partir do modelo `banco-nuvens` | [`public/index.html`](public/index.html), [`public/style.css`](public/style.css) (template original) + [`public/chat.js`](public/chat.js), [`public/chat.css`](public/chat.css) |
-| Chatbot que pergunta nome, CPF, telefone, endereço e id do tipo de conta | watsonx Assistant (seção 5.6) + resposta final [`watsonx/resposta-final.json`](watsonx/resposta-final.json) |
-| Tipos de conta (id, descrição, valor mensal) no Cloudant, lidos dinamicamente | [`lib/cloudant.js`](lib/cloudant.js) (cadastro + view) e extensão [`watsonx/cloudant-openapi.template.json`](watsonx/cloudant-openapi.template.json) |
-| App Node.js local | [`server.js`](server.js) |
+| Chatbot que pergunta nome, CPF, telefone, endereço e id do tipo de conta | Agente do watsonx Orchestrate criado por [`lib/chatbot.js`](lib/chatbot.js) com as instruções de [`watsonx/instrucoes-agente.md`](watsonx/instrucoes-agente.md) |
+| Tipos de conta (id, descrição, valor mensal) no Cloudant, lidos dinamicamente | [`lib/cloudant.js`](lib/cloudant.js) (cadastro + view) e ferramenta `listar_tipos_conta` do chatbot ([`lib/chatbot.js`](lib/chatbot.js)), que lê a view `_design/banco/_view/tipos` |
+| App Node.js local (ligado ao chatbot) | [`server.js`](server.js) (`/api/chat` e `/api/abertura`) |
 | Dados do cliente enviados para a fila MQ | [`lib/mq.js`](lib/mq.js) (`enviarMensagem`), chamado em `server.js` |
 | Imagem do documento enviada ao COS | [`lib/cos.js`](lib/cos.js) (`enviarArquivo`), chamado em `server.js` |
 | Processo Node.js que consome a fila e grava no Db2 | [`consumidor.js`](consumidor.js) + [`lib/db2.js`](lib/db2.js) |
@@ -65,18 +65,18 @@ banco-nuvens/
 ├── server.js              site + API local (COS e MQ)
 ├── consumidor.js          fila MQ → Db2
 ├── relatorio.js           programa da avaliação (Db2 + COS)
-├── lib/                   cloudant.js · cos.js · db2.js · mq.js · config.js
+├── lib/                   chatbot.js · orchestrate.js · cloudant.js · cos.js · db2.js · mq.js · config.js
 ├── public/                site (template) + chat.js + painel.html
 ├── scripts/               setup.js · verificar.js · credenciais.js · teste-jornada.js · gerar-documento.js
-├── watsonx/               OpenAPI da extensão do Cloudant + JSON da resposta final do chatbot
+├── watsonx/               instruções do agente (chatbot)
 ├── exemplos/              documento-ficticio.png (imagem de teste)
 ├── credenciais/           (ignorada pelo git) JSONs de credenciais colados do console
 └── .env.example           modelo do arquivo .env (o .env real NÃO vai para o GitHub)
 ```
 
-> **Por que REST e não drivers nativos?** O MQ é acessado pela *messaging REST API* e o Db2 pela
-> *API REST do Db2* (`/dbapi/v4`). Assim não é preciso instalar o cliente MQ nem o driver Db2
-> (`ibm_db`) no Windows — tudo funciona só com `npm install`.
+> **Como cada serviço é acessado:** Cloudant e COS pelos SDKs da IBM; MQ pela *messaging REST API*
+> (não precisa instalar o cliente MQ); Db2 pelo driver `ibm_db` (baixado sozinho no `npm install`);
+> watsonx Orchestrate pela API REST da instância.
 
 ---
 
@@ -142,12 +142,8 @@ Segue o roteiro do material da disciplina ([01-ibm-cloud.md](https://github.com/
 2. *Location*: **Dallas (us-south)** · *Plan*: **Lite** · nome `db2-banco-nuvens` → **Create**. A criação pode levar alguns minutos.
 3. Menu **Service credentials** → **New credential** → nome `banco` → **Add**.
 4. Abra a credencial, copie e cole em `credenciais\db2.json`. Salve.
-5. **Host da API REST do Db2** (o projeto usa a API REST, não o driver): na página do serviço clique em
-   **Go to UI / Abrir console** → menu **Administration** (ícone de chave inglesa) → **Connections** →
-   copie o **REST API host name** e coloque no `.env`:
-   ```
-   DB2_REST_URL=https://<REST API host name>/dbapi/v4
-   ```
+> **Windows com "UTF-8 (beta)" ligado:** o driver do Db2 falhava com `CLI0600E` / *Failed to alloc
+> env handle*. O projeto já resolve isso sozinho fixando `DB2CODEPAGE=1208` em [`lib/db2.js`](lib/db2.js).
 
 ### 5.4 Cloud Object Storage (imagens dos documentos)
 
@@ -217,78 +213,43 @@ Segue o roteiro do material da disciplina ([01-ibm-cloud.md](https://github.com/
    ```powershell
    npm run setup
    ```
-   Deve aparecer **OK** em Cloudant, Db2 e COS. O setup também gera o arquivo
-   `watsonx\cloudant-openapi.json` (já com o endereço do **seu** Cloudant), usado no próximo passo.
+   Deve aparecer **OK** em Cloudant, Db2 e COS. (O passo do chatbot só funciona depois da seção 5.7.)
 3. Confira todas as conexões:
    ```powershell
    npm run verificar
    ```
 
-### 5.7 watsonx Assistant (chatbot)
+### 5.7 watsonx Orchestrate (chatbot)
 
-**a) Criar o serviço e o assistente**
+> A IBM renomeou o **watsonx Assistant** para **watsonx Orchestrate**. O plano **Lite** (gratuito) não
+> existe em Dallas: use **Frankfurt (eu-de)**. O chatbot inteiro (conexão com o Cloudant, ferramenta e
+> agente) é criado **pelo script**, sem montar nada na tela.
 
-1. **Catalog** → busque **watsonx Assistant** → *Location* **Dallas** · *Plan* **Lite** → **Create**.
-2. Clique em **Launch watsonx Assistant**.
-3. Crie um assistente: *Assistant name* `Banco das Nuvens`, idioma **Portuguese (Brazilian)** → siga as telas de personalização (pode pular) → **Create**.
-
-**b) Criar as variáveis de sessão**
-
-1. Menu esquerdo **Actions** → aba **Variables** → **Created by you** → **New variable**.
-2. Crie 5 variáveis do tipo **Free text** com estes nomes exatos: `nome`, `cpf`, `telefone`, `endereco`, `tipo_conta_id`.
-
-**c) Criar a extensão do Cloudant (leitura dinâmica dos tipos de conta)**
-
-1. Menu esquerdo **Integrations** → role até **Extensions** → **Build custom extension** → **Next**.
-2. *Extension name*: `Cloudant - tipos de conta` → **Next**.
-3. Arraste o arquivo **`watsonx\cloudant-openapi.json`** (gerado pelo `npm run setup`) → **Next** → **Finish**.
-4. No card da extensão, clique em **Add** → **Add** → **Next**.
-5. *Authentication type*: **Basic auth**. *Username* e *Password*: os campos `username` e `password`
-   do arquivo `credenciais\cloudant.json` (também copiados para `CLOUDANT_USERNAME` e `CLOUDANT_PASSWORD` no `.env`).
-6. **Next** → **Finish**.
-
-**d) Criar a ação "Abrir conta"**
-
-1. Menu **Actions** → **New action** → **Start from scratch**.
-2. Em *"What does your customer say to start this interaction?"* escreva `Quero abrir uma conta` → **Save**.
-   Depois, em **Customer starts with**, adicione mais exemplos: `abrir conta`, `criar uma conta`, `quero ser cliente`, `abertura de conta`.
-3. **Passo 1** — *Assistant says*: `Que ótimo! Vou te ajudar a abrir sua conta no Banco das Nuvens. Qual é o seu nome completo?`
-   → *Define customer response* → **Free text**.
-   → Em **And then**, deixe *Continue to next step*. Clique em **Set variable values** → **Set new value** → `nome` **To** → *Passo 1* (a resposta do cliente).
-4. **Passo 2** (**New step**) — `Qual é o seu CPF?` → **Free text** → *Set variable values*: `cpf` = resposta do passo 2.
-5. **Passo 3** — `Qual é o seu telefone com DDD?` → **Free text** → `telefone` = resposta do passo 3.
-6. **Passo 4** — `Qual é o seu endereço completo?` → **Free text** → `endereco` = resposta do passo 4.
-7. **Passo 5** — sem mensagem. Em **And then** escolha **Use an extension** → *Extension*: `Cloudant - tipos de conta`
-   → *Operation*: **Listar tipos de conta** → **Apply**.
-8. **Passo 6** — *Assistant says*: escreva `Temos estes tipos de conta:` e, logo depois, insira a lista:
-   clique no ícone **$** (inserir variável) → **Expression** e cole:
+1. **Crie o serviço** pela CLI (ou pelo site: Catálogo → **watsonx Orchestrate** → Frankfurt → Lite → Criar):
+   ```powershell
+   & "$env:USERPROFILE\ibmcloud-cli\IBM_Cloud_CLI\ibmcloud.exe" resource service-instance-create assistant-banco-nuvens watsonx-orchestrate lite eu-de
    ```
-   ${step_XXX_result_1.body.rows}.joinToArray("%e.value.rotulo%").join(" | ")
+2. **Descubra o GUID** da instância (linha `GUID:` da saída):
+   ```powershell
+   & "$env:USERPROFILE\ibmcloud-cli\IBM_Cloud_CLI\ibmcloud.exe" resource service-instance assistant-banco-nuvens
    ```
-   Troque `step_XXX` pelo id do Passo 5: ao digitar `${` o editor mostra a lista de variáveis — escolha
-   *Passo 5 → body → rows* que ele completa o nome certo, e então acrescente o resto da expressão.
-   Em uma nova linha escreva `Digite o id do tipo de conta desejado.`
-   → *Define customer response* → **Number** → *Set variable values*: `tipo_conta_id` = resposta do passo 6.
-9. **Passo 7** — clique nos três pontinhos do editor de mensagem (**⋮**) → **JSON editor** (ícone `</>`) e
-   substitua todo o conteúdo pelo de [`watsonx/resposta-final.json`](watsonx/resposta-final.json).
-   Em **And then** escolha **End the action**.
-10. Clique em **Save** e teste no **Preview** (canto inferior direito): escreva `quero abrir uma conta` e
-    confira se a lista de tipos de conta vem do Cloudant. (No Preview o campo de envio do documento não
-    aparece — ele só aparece no site, que é quem trata a resposta `user_defined`.)
+3. Preencha no `.env` (a chave de API é a mesma da seção 5.5):
+   ```
+   WXO_URL=https://api.eu-de.watson-orchestrate.cloud.ibm.com/instances/<GUID>
+   WXO_APIKEY=<campo "apikey" de credenciais\ibmcloud-apikey.json>
+   ```
+4. **Crie o chatbot**:
+   ```powershell
+   npm run setup chatbot
+   ```
+   Deve aparecer `OK - agente ... pronto. Resposta de teste: "Olá! ..."`. O script cria:
+   - a conexão `cloudant_banco` (usuário e senha do Cloudant, *basic auth*);
+   - a ferramenta `listar_tipos_conta`, que faz `GET /tipos_conta/_design/banco/_view/tipos` no Cloudant;
+   - o agente **Banco das Nuvens**, com as instruções de [`watsonx/instrucoes-agente.md`](watsonx/instrucoes-agente.md).
 
-**e) Publicar e ligar ao site**
-
-1. Menu esquerdo **Environments** (ou **Publish**) → **Publish** → **Publish** (cria a versão 1) e
-   associe-a ao ambiente **Live** (aba *Live* → *Edit* → selecione a versão → *Save*). Para o Lite, também
-   pode usar o ambiente **Draft**.
-2. Menu **Integrations** → card **Web chat** → **Open** → escolha o ambiente (Draft ou Live) → **Confirm**.
-3. Aba **Embed**: você verá um trecho de código com três valores. Copie para o `.env`:
-   ```
-   WA_INTEGRATION_ID=<integrationID>
-   WA_REGION=<region>          (ex.: us-south)
-   WA_SERVICE_INSTANCE_ID=<serviceInstanceID>
-   ```
-4. Ainda no Web chat, aba **Security**: deixe a segurança **desligada** (padrão) para a demonstração local.
+   Para mudar o comportamento do chatbot, edite esse arquivo e rode o comando de novo.
+5. (Opcional) Para ver o agente na tela da IBM: https://eu-de.watson-orchestrate.cloud.ibm.com → menu ☰ →
+   **Build** → agente **Banco das Nuvens**.
 
 ---
 
@@ -306,8 +267,8 @@ npm start
 npm run consumidor
 ```
 
-**Navegador** — abra http://localhost:3000, clique em **Abra sua conta** e converse com o chatbot.
-No final, escolha a imagem `exemplos\documento-ficticio.png` (ou uma foto qualquer) e clique em
+**Navegador** — abra http://localhost:3000, clique em **Abra sua conta** e converse com o chatbot
+(nome, CPF, telefone, endereço, tipo de conta e confirmação com "sim"). No final, escolha a imagem `exemplos\documento-ficticio.png` (ou uma foto qualquer) e clique em
 **Enviar documento e abrir conta**. Vai aparecer o **protocolo**.
 
 Observe:
@@ -326,8 +287,6 @@ Com o servidor rodando (PowerShell 1), simula o final da conversa enviando um cl
 ```powershell
 npm run teste:jornada
 ```
-Se o chatbot ainda não estiver configurado (`WA_INTEGRATION_ID` vazio), o botão **Abra sua conta**
-do site abre um **formulário de teste** que faz o mesmo envio.
 
 ---
 
@@ -340,11 +299,10 @@ e **não vão para o GitHub**. O modelo com todos os campos está em [`.env.exam
 |---|---|
 | `CLOUDANT_URL`, `CLOUDANT_APIKEY`, `CLOUDANT_USERNAME`, `CLOUDANT_PASSWORD` | `credenciais/cloudant.json` (via `npm run credenciais`) |
 | `DB2_HOSTNAME`, `DB2_PORT`, `DB2_DATABASE`, `DB2_USERNAME`, `DB2_PASSWORD`, `DB2_CRN` | `credenciais/db2.json` (via `npm run credenciais`) |
-| `DB2_REST_URL` | console do Db2 → Administration → Connections (seção 5.3, passo 5) |
 | `COS_APIKEY`, `COS_INSTANCE_ID` | `credenciais/cos.json` (via `npm run credenciais`) |
 | `COS_BUCKET`, `COS_ENDPOINT` | seção 5.4 |
 | `MQ_REST_URL`, `MQ_QMGR`, `MQ_QUEUE`, `MQ_APP_USER`, `MQ_APP_APIKEY` | seção 5.5 |
-| `WA_INTEGRATION_ID`, `WA_REGION`, `WA_SERVICE_INSTANCE_ID` | seção 5.7 e) |
+| `WXO_URL`, `WXO_APIKEY` | seção 5.7 |
 
 ## 8. Problemas comuns
 
@@ -356,7 +314,9 @@ e **não vão para o GitHub**. O modelo com todos os campos está em [`.env.exam
 | MQ: `HTTP 404` ao enviar | `MQ_QMGR` ou `MQ_QUEUE` com nome errado, ou queue manager ainda não está *Running*. |
 | Db2: `falha no login` | Confira `DB2_USERNAME`, `DB2_PASSWORD` e `DB2_CRN`; rode `npm run credenciais` de novo. |
 | COS: `The specified bucket does not exist` | `COS_BUCKET` errado ou `COS_ENDPOINT` de outra região. |
-| O chat não aparece no site | Confira os 3 valores `WA_*` no `.env` e reinicie o `npm start`. |
-| O chat não mostra os tipos de conta | Extensão com usuário/senha errados, ou Cloudant criado só com "IAM" (recrie a credencial com *IAM and legacy credentials*). |
-| O cartão de envio do documento não aparece | O passo 7 da ação precisa estar com o JSON de `watsonx/resposta-final.json`. Teste no site, não no Preview. |
+| Chat responde `agente não encontrado` | Rode `npm run setup chatbot` (seção 5.7). |
+| Chat responde `O assistente não respondeu` | Confira `WXO_URL` e `WXO_APIKEY` no `.env` e reinicie o `npm start`. |
+| O chat não mostra os tipos de conta | Cloudant criado só com "IAM": recrie a credencial com *IAM and legacy credentials*, rode `npm run credenciais` e `npm run setup chatbot`. |
+| O cartão de envio do documento não aparece | Confirme o resumo com "sim": o agente só manda os dados depois da confirmação. |
+| Db2: `CLI0600E` / `Failed to alloc env handle` | Já tratado em `lib/db2.js` (`DB2CODEPAGE=1208`). Se voltar, rode `npm install` de novo. |
 | Serviço sumiu da conta | Planos Lite são apagados após 30 dias sem uso: crie de novo e rode `npm run credenciais` e `npm run setup`. |
