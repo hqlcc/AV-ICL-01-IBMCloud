@@ -107,13 +107,20 @@ banco-nuvens/
 > Use **a mesma região para tudo: Dallas (us-south)**. Se algum serviço não oferecer Lite em
 > Dallas, escolha a região que aparecer com Lite e anote qual foi.
 
-### 5.1 Conta IBM Cloud
+### 5.1 Conta IBM Cloud (com código acadêmico, sem cartão)
 
-1. Acesse https://cloud.ibm.com/registration e crie a conta (use o e-mail da ESPM, se tiver).
-2. A IBM pode pedir um **cartão de crédito só para verificação de identidade**. Usando apenas
-   planos **Lite** não há cobrança. Se a turma recebeu um **código de crédito acadêmico**, aplique-o em
-   **Manage → Billing and usage → Promotions**.
-3. Entre em https://cloud.ibm.com. No canto superior direito, confira se a conta certa está selecionada.
+Segue o roteiro do material da disciplina ([01-ibm-cloud.md](https://github.com/esensato/icl-2026-02/blob/main/01-ibm-cloud.md)):
+
+1. **Cadastro no IBM SkillsBuild Technology Access (Academic Initiative):** acesse https://ibm.com/academic,
+   clique em **IBM SkillsBuild Technology Access**, informe o **e-mail da ESPM**, escolha **Student**,
+   preencha os dados, aceite o acordo e clique em **Register**.
+2. **Pedir o código (Feature Code):** em https://ibm.com/academic, faça login com o e-mail da ESPM →
+   **Access software downloads** → tópico **IBM Cloud** → **IBM Cloud Feature Code** → **Request Feature Code**.
+   O código de 32 caracteres aparece na tela e chega por e-mail.
+3. **Criar/ativar a conta:** em https://cloud.ibm.com → **Create an account** → e-mail, senha, código de
+   verificação, nome e país. Na tela **Verificar identidade / Concluir a configuração de sua conta**, clique em
+   **Registrar-se com um código** (*Register with a code*), cole o Feature Code e clique em **Create account**.
+   **Não informe cartão de crédito**: com cartão a conta vira Pay-As-You-Go (paga) e isso não pode ser desfeito.
 
 > Em todos os serviços abaixo o caminho começa igual: menu **Catalog** (topo da página) → busque o
 > nome do serviço → clique no card → escolha **Location = Dallas (us-south)** → **Plan = Lite** →
@@ -164,8 +171,8 @@ banco-nuvens/
    **Add +** → *Display name* `banco-app`, *Application username* `bancoapp` → **Add and generate API key**.
    Copie o **MQ Username** e a **API key** que aparecem (a API key só é mostrada uma vez).
 5. **URL REST**: clique no queue manager `QMBANCO` → aba **Administration** (ou **Connection information**).
-   Procure **"MQ Messaging REST API"** / **"Messaging REST URL"** e copie a URL (algo como
-   `https://web-qmbanco-xxxx.qm.us-south.mq.appdomain.cloud`).
+   Procure a URL do **MQ Console / REST** e monte a URL no formato da aula:
+   `https://web-{qmgr-id}.qm.{region}.mq.appdomain.cloud/ibmmq/rest/v1`.
 6. Preencha no `.env`:
    ```
    MQ_REST_URL=<URL do passo 5>

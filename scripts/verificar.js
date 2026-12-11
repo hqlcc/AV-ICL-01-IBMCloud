@@ -29,7 +29,7 @@ async function testar(nome, fn) {
         const base = require("../lib/config").obrigatoria("MQ_REST_URL").replace(/\/+$/, "").replace(/\/ibmmq\/.*$/, "");
         const qm = require("../lib/config").obrigatoria("MQ_QMGR");
         const auth = Buffer.from(`${process.env.MQ_APP_USER}:${process.env.MQ_APP_APIKEY}`).toString("base64");
-        const r = await fetch(`${base}/ibmmq/rest/v3/messaging/qmgr/${qm}/queue/NAO.EXISTE.TESTE/message`, {
+        const r = await fetch(`${base}/ibmmq/rest/v1/messaging/qmgr/${qm}/queue/NAO.EXISTE.TESTE/message`, {
             method: "DELETE",
             headers: { Authorization: `Basic ${auth}`, "ibm-mq-rest-csrf-token": "x" },
         });
